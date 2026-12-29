@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusTrack — Student Management System</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">🎓</div>
+        <div>
+          <h1>CampusTrack</h1>
+          <p>FSD Mini Project • Student Management System <span id="storageBadge" class="pill">Loading...</span></p>
+        </div>
+      </div>
+      <button id="addStudentBtn" class="btn btn-primary">+ Enroll Student</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="stats-grid">
+      <div class="card stat">
+        <span class="label">Total Students</span>
+        <strong id="statTotal">0</strong>
+      </div>
+      <div class="card stat">
+        <span class="label">Active Courses</span>
+        <strong id="statCourses">0</strong>
+      </div>
+      <div class="card stat">
+        <span class="label">Average CGPA</span>
+        <strong id="statCgpa">0.00</strong>
+      </div>
+      <div class="card stat">
+        <span class="label">Average Age</span>
+        <strong id="statAge">0.0</strong>
+      </div>
+    </section>
+
+    <section class="card controls">
+      <input type="search" id="searchInput" placeholder="Search by name, roll no, email, or course..." />
+      <select id="courseFilter">
+        <option value="ALL">All Courses</option>
+        <option value="B.Tech CSE">B.Tech CSE</option>
+        <option value="B.Tech IT">B.Tech IT</option>
+        <option value="B.Tech AI">B.Tech AI</option>
+        <option value="B.Tech ECE">B.Tech ECE</option>
+      </select>
+    </section>
+
+    <section class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Roll No</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Course</th>
+            <th>Sem</th>
+            <th>Age</th>
+            <th>CGPA</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="studentRows"></tbody>
+      </table>
+      <p id="emptyMsg" class="empty hidden">No matching student records found.</p>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="modalTitle">Enroll New Student</h2>
+        <button id="closeModal" class="close-btn" aria-label="Close">✕</button>
+      </div>
+      <form id="studentForm">
+        <input type="hidden" id="studentId" />
+        <div class="grid-2">
+          <label>Full Name *<input type="text" id="name" required /></label>
+          <label>Roll No *<input type="text" id="rollNo" required placeholder="e.g., CS24015" /></label>
+        </div>
+        <label>Email *<input type="email" id="email" required placeholder="student@college.edu" /></label>
+        <div class="grid-2">
+          <label>Course *
+            <select id="course" required>
+              <option value="B.Tech CSE">B.Tech CSE</option>
+              <option value="B.Tech IT">B.Tech IT</option>
+              <option value="B.Tech AI">B.Tech AI</option>
+              <option value="B.Tech ECE">B.Tech ECE</option>
+            </select>
+          </label>
+          <label>Semester *<input type="number" id="semester" min="1" max="8" value="3" required /></label>
+        </div>
+        <div class="grid-2">
+          <label>Age *<input type="number" id="age" min="16" max="60" value="20" required /></label>
+          <label>CGPA<input type="number" id="cgpa" min="0" max="10" step="0.01" value="8.0" /></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="cancelBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
