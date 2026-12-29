@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library Management System</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-content">
+      <div class="brand">
+        <span class="logo">📚</span>
+        <div>
+          <h1>LibraryHub</h1>
+          <p class="subtitle">Full-Stack Library Management System</p>
+        </div>
+      </div>
+      <button id="openAddBtn" class="btn btn-primary">+ Add New Book</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-label">Total Books</span>
+        <strong id="totalCount">0</strong>
+      </div>
+      <div class="stat-card available">
+        <span class="stat-label">Available</span>
+        <strong id="availableCount">0</strong>
+      </div>
+      <div class="stat-card issued">
+        <span class="stat-label">Issued</span>
+        <strong id="issuedCount">0</strong>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <input type="search" id="searchInput" placeholder="Search by title, author, genre, or ISBN..." />
+      <select id="statusFilter">
+        <option value="ALL">All Status</option>
+        <option value="Available">Available</option>
+        <option value="Issued">Issued</option>
+      </select>
+    </section>
+
+    <section class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Title</th>
+            <th>Author</th>
+            <th>Genre</th>
+            <th>ISBN</th>
+            <th>Year</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="booksTableBody"></tbody>
+      </table>
+      <p id="emptyState" class="empty-state hidden">No books found. Try adding a new book!</p>
+    </section>
+  </main>
+
+  <div id="bookModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalTitle">Add New Book</h2>
+        <button id="closeModalBtn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <form id="bookForm">
+        <input type="hidden" id="bookId" />
+        <label>Title *<input type="text" id="title" required placeholder="e.g., Learning Node.js" /></label>
+        <label>Author *<input type="text" id="author" required placeholder="e.g., Ethan Brown" /></label>
+        <div class="form-row">
+          <label>Genre<input type="text" id="genre" placeholder="e.g., Programming" /></label>
+          <label>Year<input type="number" id="year" min="1800" max="2030" placeholder="2024" /></label>
+        </div>
+        <div class="form-row">
+          <label>ISBN<input type="text" id="isbn" placeholder="978-..." /></label>
+          <label>Status
+            <select id="status">
+              <option value="Available">Available</option>
+              <option value="Issued">Issued</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="cancelBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Book</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
