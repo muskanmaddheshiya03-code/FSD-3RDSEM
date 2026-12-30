@@ -45,6 +45,11 @@ npm install
 npm start
 ```
 
+## Testing & Viva Prep
+- Every HTTP/REST/GraphQL project includes ready-to-run **`requests.http`** (VS Code REST Client), **`queries.graphql`**, or **`postman_collection.json`** files.
+- Sample execution outputs are included in **`OUTPUT.md`** files across experiments.
+- See [`VIVA_QUESTIONS.md`](./VIVA_QUESTIONS.md) for quick FSD Workshop-I viva preparation.
+
 ## Author
 - **Muskan Maddheshiya** — B.Tech 3rd Semester
 - GitHub: [FSD-3RDSEM](https://github.com/muskanmaddheshiya03-code/FSD-3RDSEM)
