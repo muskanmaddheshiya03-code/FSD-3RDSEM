@@ -141,6 +141,30 @@ studentForm.addEventListener('submit', async (e) => {
   }
 });
 
+function exportCSV() {
+  if (!students.length) {
+    showToast('No student records to export.');
+    return;
+  }
+  const headers = ['Roll No', 'Name', 'Email', 'Course', 'Semester', 'Age', 'CGPA'];
+  const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = students.map((s) =>
+    [s.rollNo, s.name, s.email, s.course, s.semester, s.age, s.cgpa].map(csvCell).join(',')
+  );
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'campustrack-students.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Exported student records to CSV.');
+}
+
+document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
 document.getElementById('addStudentBtn').addEventListener('click', openAddModal);
 document.getElementById('closeModal').addEventListener('click', () => modal.classList.add('hidden'));
 document.getElementById('cancelBtn').addEventListener('click', () => modal.classList.add('hidden'));
