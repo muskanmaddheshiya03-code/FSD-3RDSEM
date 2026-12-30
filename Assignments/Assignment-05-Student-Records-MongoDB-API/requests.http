@@ -1,0 +1,32 @@
+@baseUrl = http://localhost:5001
+
+### Add a new student (201 Created)
+POST {{baseUrl}}/students
+Content-Type: application/json
+
+{
+  "name": "Muskan Maddheshiya",
+  "email": "muskan@college.edu",
+  "age": 20,
+  "course": "B.Tech CSE"
+}
+
+### Get all students
+GET {{baseUrl}}/students
+
+### Filter students with minAge=20
+GET {{baseUrl}}/students?minAge=20
+
+### Get student by ID (replace <ID>)
+GET {{baseUrl}}/students/<ID>
+
+### Update student using $set (replace <ID>)
+PUT {{baseUrl}}/students/<ID>
+Content-Type: application/json
+
+{
+  "age": 21
+}
+
+### Delete student (replace <ID>)
+DELETE {{baseUrl}}/students/<ID>
