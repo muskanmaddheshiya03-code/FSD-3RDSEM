@@ -1,0 +1,29 @@
+# Experiment 4 — Sample GraphQL Queries & Mutations
+
+query GetGreetingAndStudents {
+  hello
+  students {
+    id
+    name
+    course
+    age
+  }
+}
+
+query GetSingleStudent {
+  student(id: "1") {
+    id
+    name
+    course
+    age
+  }
+}
+
+mutation AddNewStudent {
+  addStudent(name: "Priya", course: "B.Tech CSE", age: 19) {
+    id
+    name
+    course
+    age
+  }
+}
