@@ -1,0 +1,5 @@
+### Experiment 3 — Test Basic HTTP Server
+GET http://localhost:3000/
+
+### Check response headers via curl
+# curl -i http://localhost:3000/
