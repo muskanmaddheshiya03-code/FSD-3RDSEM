@@ -1,0 +1,13 @@
+@baseUrl = http://localhost:3002
+
+### Home Page (HTML)
+GET {{baseUrl}}/
+
+### About Page (HTML)
+GET {{baseUrl}}/about
+
+### Contact Page (HTML)
+GET {{baseUrl}}/contact
+
+### 404 Not Found
+GET {{baseUrl}}/missing-page
