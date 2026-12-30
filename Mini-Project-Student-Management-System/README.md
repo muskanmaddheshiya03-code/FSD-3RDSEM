@@ -31,6 +31,11 @@ npm start
 ```
 Open `http://localhost:5050` in your browser.
 
+## Documentation
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — Layered architecture & dual storage design
+- [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md) — All 13 Mongoose schemas & indexes
+- [`TESTING_GUIDE.md`](./TESTING_GUIDE.md) — Unit test suite index & manual API testing
+
 ## Run Automated Tests
 ```bash
 npm test
