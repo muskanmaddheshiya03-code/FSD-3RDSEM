@@ -485,6 +485,38 @@ document.getElementById('importCsvInput').addEventListener('change', async (e) =
   }
 });
 
+// JSON Backup Export
+document.getElementById('backupJsonBtn').addEventListener('click', async () => {
+  const res = await fetch('/api/backup');
+  if (!res.ok) {
+    showToast('Backup download failed.');
+    return;
+  }
+  const snapshot = await res.json();
+  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `campustrack-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Full JSON backup downloaded!');
+});
+
+// Keyboard shortcuts: Escape closes modals, "/" focuses search
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    studentModal.classList.add('hidden');
+    courseModal.classList.add('hidden');
+    profileModal.classList.add('hidden');
+  } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+    e.preventDefault();
+    searchInput.focus();
+  }
+});
+
 // ======================================================
 // Light / Dark Theme Toggle (persisted in localStorage)
 // ======================================================

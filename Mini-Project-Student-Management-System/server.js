@@ -614,6 +614,51 @@ app.get('/api/activity', async (req, res, next) => {
   }
 });
 
+// JSON Backup Export (all collections)
+app.get('/api/backup', async (req, res, next) => {
+  try {
+    const [students, courses, attendance, logs] = await Promise.all([
+      fetchAllStudents(),
+      fetchAllCourses(),
+      fetchAllAttendance(),
+      useMongo ? ActivityLog.find().sort({ timestamp: -1 }).limit(100).lean() : memoryLogs.slice(0, 100),
+    ]);
+    await recordActivity('BACKUP', 'System', 'Exported full JSON backup snapshot.');
+    res.json({
+      exportedAt: new Date().toISOString(),
+      storage: useMongo ? 'mongodb' : 'in-memory',
+      data: { students, courses, attendance, logs },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Self-documenting API overview
+app.get('/api/docs', (req, res) => {
+  res.json({
+    name: 'CampusTrack Student Management System API',
+    version: '2.0.0',
+    endpoints: [
+      { method: 'GET', path: '/api/health', description: 'Server health & storage mode' },
+      { method: 'GET', path: '/api/stats', description: 'Dashboard KPI statistics' },
+      { method: 'GET', path: '/api/students', description: 'List/search/filter/sort students' },
+      { method: 'POST', path: '/api/students', description: 'Enroll a new student' },
+      { method: 'POST', path: '/api/students/bulk', description: 'Bulk import students from CSV' },
+      { method: 'GET', path: '/api/students/:id/profile', description: 'Full student academic & attendance profile' },
+      { method: 'PUT', path: '/api/students/:id', description: 'Update student record' },
+      { method: 'DELETE', path: '/api/students/:id', description: 'Delete student record' },
+      { method: 'GET/POST/PUT/DELETE', path: '/api/courses', description: 'Manage course catalog' },
+      { method: 'GET/POST', path: '/api/attendance', description: 'View or mark daily attendance' },
+      { method: 'GET', path: '/api/attendance/summary', description: 'Attendance percentage & shortage alerts' },
+      { method: 'GET', path: '/api/analytics', description: 'Grade distribution, program breakdown & top performers' },
+      { method: 'POST', path: '/api/sgpa/calculate', description: 'Calculate weighted SGPA & letter grade' },
+      { method: 'GET', path: '/api/activity', description: 'Recent system audit log' },
+      { method: 'GET', path: '/api/backup', description: 'Export full JSON snapshot' },
+    ],
+  });
+});
+
 // Centralized 404 & Error Handler
 app.use(notFoundHandler);
 app.use(errorHandler);
