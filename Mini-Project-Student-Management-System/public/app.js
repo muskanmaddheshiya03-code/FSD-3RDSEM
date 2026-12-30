@@ -93,7 +93,7 @@ async function loadStudents() {
       (s) => `
       <tr>
         <td><code>${escapeHTML(s.rollNo)}</code></td>
-        <td><strong>${escapeHTML(s.name)}</strong></td>
+        <td><button class="name-link" onclick="viewProfile('${escapeHTML(s._id)}')">${escapeHTML(s.name)}</button></td>
         <td>${escapeHTML(s.email)}</td>
         <td>${escapeHTML(s.course)}</td>
         <td>${escapeHTML(s.semester)}</td>
@@ -398,6 +398,107 @@ async function loadActivityLogs() {
     )
     .join('');
 }
+
+// ======================================================
+// Student Academic Profile & Print Report Card
+// ======================================================
+const profileModal = document.getElementById('profileModal');
+window.viewProfile = async function (id) {
+  const res = await fetch(`/api/students/${id}/profile`);
+  const json = await res.json();
+  if (!res.ok) {
+    showToast(json.message || 'Could not load profile.');
+    return;
+  }
+  const { student, gradeLabel, attendance, recentAttendance } = json.data;
+  const historyHTML = recentAttendance.length
+    ? recentAttendance
+        .map(
+          (r) => `<li><span>${escapeHTML(r.date)}</span><strong>${escapeHTML(r.status)}</strong></li>`
+        )
+        .join('')
+    : '<li><span class="muted">No attendance records yet.</span></li>';
+
+  document.getElementById('profileBody').innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h3>${escapeHTML(student.name)}</h3>
+        <p class="muted">${escapeHTML(student.rollNo)} • ${escapeHTML(student.email)}</p>
+      </div>
+      <span class="cgpa-tag">CGPA ${Number(student.cgpa).toFixed(2)}</span>
+    </div>
+    <div class="profile-meta">
+      <div><span>Program</span><strong>${escapeHTML(student.course)}</strong></div>
+      <div><span>Semester / Age</span><strong>Sem ${escapeHTML(student.semester)} • ${escapeHTML(student.age)} yrs</strong></div>
+      <div><span>Academic Grade</span><strong>${escapeHTML(gradeLabel)}</strong></div>
+      <div><span>Attendance</span><strong class="${attendance.atRisk ? 'danger-text' : ''}">${attendance.percentage}% (${attendance.present}P / ${attendance.late}L / ${attendance.absent}A)</strong></div>
+    </div>
+    <h4 style="margin-bottom:0.5rem;font-size:0.9rem;">Recent Attendance</h4>
+    <ul class="profile-history">${historyHTML}</ul>
+  `;
+  profileModal.classList.remove('hidden');
+};
+
+document.getElementById('closeProfileModal').addEventListener('click', () => profileModal.classList.add('hidden'));
+document.getElementById('doneProfileBtn').addEventListener('click', () => profileModal.classList.add('hidden'));
+document.getElementById('printProfileBtn').addEventListener('click', () => window.print());
+
+// ======================================================
+// Bulk CSV Import
+// ======================================================
+document.getElementById('importCsvInput').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) {
+    showToast('CSV must contain a header row and at least one student row.');
+    e.target.value = '';
+    return;
+  }
+
+  const parsed = lines.slice(1).map((line) => {
+    const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+    return {
+      rollNo: cols[0],
+      name: cols[1],
+      email: cols[2],
+      course: cols[3] || 'B.Tech CSE',
+      semester: Number(cols[4]) || 3,
+      age: Number(cols[5]) || 20,
+      cgpa: Number(cols[6]) || 8.0,
+    };
+  });
+
+  const res = await fetch('/api/students/bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ students: parsed }),
+  });
+  const json = await res.json();
+  e.target.value = '';
+  if (res.ok) {
+    showToast(`Imported ${json.insertedCount} student(s), skipped ${json.skippedCount}.`);
+    refreshAll();
+  } else {
+    showToast(json.message || 'CSV import failed.');
+  }
+});
+
+// ======================================================
+// Light / Dark Theme Toggle (persisted in localStorage)
+// ======================================================
+const themeToggleBtn = document.getElementById('themeToggleBtn');
+function applyTheme(mode) {
+  const isLight = mode === 'light';
+  document.body.classList.toggle('light', isLight);
+  themeToggleBtn.textContent = isLight ? '🌙 Dark' : '☀️ Light';
+  localStorage.setItem('campustrack-theme', mode);
+}
+themeToggleBtn.addEventListener('click', () => {
+  applyTheme(document.body.classList.contains('light') ? 'dark' : 'light');
+});
+applyTheme(localStorage.getItem('campustrack-theme') || 'dark');
 
 // ======================================================
 // Wiring & Initial Load

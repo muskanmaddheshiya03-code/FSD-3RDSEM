@@ -90,6 +90,45 @@ form label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.84
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem; }
 
+body.light {
+  --bg: #f1f5f9;
+  --panel: #ffffff;
+  --panel-alt: #f1f5f9;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #0284c7;
+  --accent-dark: #0369a1;
+  --border: #e2e8f0;
+  background: #f1f5f9;
+}
+
+body.light .topbar { background: rgba(255, 255, 255, 0.9); }
+body.light th { background: #f8fafc; }
+body.light input, body.light select { border-color: #cbd5e1; color: #0f172a; }
+body.light .btn-primary { color: #ffffff; }
+body.light .btn-secondary { background: #e2e8f0; color: #0f172a; }
+body.light .modal-box { border-color: #cbd5e1; }
+
+.file-label { display: inline-flex; align-items: center; }
+.name-link { background: none; border: none; color: inherit; font-weight: 700; font-size: inherit; cursor: pointer; text-align: left; padding: 0; }
+.name-link:hover { color: var(--accent); text-decoration: underline; }
+
+.profile-box { max-width: 560px; }
+.profile-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+.profile-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; margin-bottom: 1rem; font-size: 0.9rem; }
+.profile-meta div { background: var(--panel-alt); padding: 0.65rem 0.85rem; border-radius: 10px; }
+.profile-meta span { display: block; font-size: 0.74rem; color: var(--muted); }
+.profile-history { list-style: none; display: flex; flex-direction: column; gap: 0.45rem; max-height: 180px; overflow-y: auto; }
+.profile-history li { display: flex; justify-content: space-between; background: var(--panel-alt); padding: 0.45rem 0.75rem; border-radius: 8px; font-size: 0.84rem; }
+
+@media print {
+  body * { visibility: hidden; }
+  #profileModal, #profileModal * { visibility: visible; }
+  #profileModal { position: static; background: #fff; padding: 0; }
+  .no-print { display: none !important; }
+  .modal-box { border: none; box-shadow: none; color: #000; background: #fff; }
+}
+
 .empty { text-align: center; padding: 2rem; color: var(--muted); }
 .hidden { display: none !important; }
 .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: #0f172a; border: 1px solid var(--accent); color: var(--text); padding: 0.75rem 1.2rem; border-radius: 10px; z-index: 100; }

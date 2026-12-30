@@ -17,6 +17,11 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="themeToggleBtn" class="btn btn-secondary" title="Toggle Light/Dark Theme">☀️ Light</button>
+        <label class="btn btn-secondary file-label">
+          ↑ Import CSV
+          <input type="file" id="importCsvInput" accept=".csv" hidden />
+        </label>
         <button id="exportCsvBtn" class="btn btn-secondary">↓ Export CSV</button>
         <button id="addStudentBtn" class="btn btn-primary">+ Enroll Student</button>
       </div>
@@ -252,6 +257,21 @@
           <button type="submit" class="btn btn-primary">Save Course</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- STUDENT PROFILE MODAL -->
+  <div id="profileModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box profile-box">
+      <div class="modal-head no-print">
+        <h2>Student Academic Profile</h2>
+        <button id="closeProfileModal" class="close-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="profileBody"></div>
+      <div class="modal-actions no-print">
+        <button type="button" id="printProfileBtn" class="btn btn-secondary">🖨 Print Report Card</button>
+        <button type="button" id="doneProfileBtn" class="btn btn-primary">Close</button>
+      </div>
     </div>
   </div>
 
