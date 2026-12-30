@@ -17,6 +17,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="authBtn" class="btn btn-secondary">🔐 Sign In</button>
         <button id="themeToggleBtn" class="btn btn-secondary" title="Toggle Light/Dark Theme">☀️ Light</button>
         <button id="backupJsonBtn" class="btn btn-secondary" title="Download full JSON backup">💾 Backup</button>
         <label class="btn btn-secondary file-label">
@@ -55,7 +56,9 @@
       <button class="tab active" data-tab="studentsTab">👨‍🎓 Students</button>
       <button class="tab" data-tab="coursesTab">📚 Courses</button>
       <button class="tab" data-tab="attendanceTab">🗓️ Attendance</button>
+      <button class="tab" data-tab="marksTab">📝 Marks & Results</button>
       <button class="tab" data-tab="analyticsTab">📊 Analytics & SGPA</button>
+      <button class="tab" data-tab="notificationsTab">🔔 Notifications <span id="notifBadge" class="notif-pill hidden">0</span></button>
       <button class="tab" data-tab="activityTab">🕒 Activity Log</button>
     </nav>
 
@@ -96,6 +99,7 @@
         </table>
         <p id="emptyMsg" class="empty hidden">No matching student records found.</p>
       </div>
+      <div class="pagination-bar" id="studentPagination"></div>
     </section>
 
     <!-- TAB 2: COURSES -->
@@ -155,7 +159,38 @@
       </div>
     </section>
 
-    <!-- TAB 4: ANALYTICS & SGPA -->
+    <!-- TAB 4: MARKS & RESULTS -->
+    <section id="marksTab" class="tab-panel hidden">
+      <div class="card panel-head">
+        <div>
+          <h2>Marks & Semester Results</h2>
+          <p class="muted">Record subject marks and generate automatic SGPA result reports.</p>
+        </div>
+        <div class="inline-controls">
+          <select id="reportStudentSelect"></select>
+          <button id="loadReportBtn" class="btn btn-secondary">View Report</button>
+        </div>
+      </div>
+
+      <form id="markForm" class="card box form-inline-grid" style="margin-bottom:1rem;">
+        <select id="markStudentId" required></select>
+        <input type="text" id="markCourseCode" placeholder="Code (25CS301)" required />
+        <input type="text" id="markSubjectName" placeholder="Subject Name" required />
+        <input type="number" id="markObtained" min="0" max="100" placeholder="Marks" required />
+        <input type="number" id="markCredits" min="1" max="10" value="4" placeholder="Credits" required />
+        <select id="markExamType">
+          <option value="End-Term">End-Term</option>
+          <option value="Mid-Term">Mid-Term</option>
+          <option value="Practical">Practical</option>
+          <option value="Assignment">Assignment</option>
+        </select>
+        <button type="submit" class="btn btn-primary">+ Save Marks</button>
+      </form>
+
+      <div id="resultReportCard" class="card box hidden"></div>
+    </section>
+
+    <!-- TAB 5: ANALYTICS & SGPA -->
     <section id="analyticsTab" class="tab-panel hidden">
       <div class="analytics-grid">
         <div class="card box">
@@ -182,6 +217,27 @@
           </div>
           <div id="sgpaResult" class="sgpa-result hidden"></div>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: NOTIFICATIONS -->
+    <section id="notificationsTab" class="tab-panel hidden">
+      <div class="card box" style="margin-bottom:1rem;">
+        <h3>Post Announcement / Notification</h3>
+        <form id="notifForm" class="notif-form">
+          <input type="text" id="notifTitle" placeholder="Title" required />
+          <input type="text" id="notifMessage" placeholder="Message..." required />
+          <select id="notifType">
+            <option value="info">Info</option>
+            <option value="warning">Warning</option>
+            <option value="success">Success</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+      </div>
+      <div class="card box">
+        <h3>Notifications Center</h3>
+        <ul id="notifList" class="activity-list"></ul>
       </div>
     </section>
 
@@ -273,6 +329,27 @@
         <button type="button" id="printProfileBtn" class="btn btn-secondary">🖨 Print Report Card</button>
         <button type="button" id="doneProfileBtn" class="btn btn-primary">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-head">
+        <h2>CampusTrack Sign In</h2>
+        <button id="closeAuthModal" class="close-btn" aria-label="Close">✕</button>
+      </div>
+      <form id="loginForm">
+        <label>Email<input type="email" id="loginEmail" required placeholder="admin@campustrack.edu" /></label>
+        <label>Password<input type="password" id="loginPassword" required placeholder="••••••" /></label>
+        <p class="muted" style="font-size:0.78rem;margin-bottom:0.75rem;">
+          In-memory demo accounts: <code>admin@campustrack.edu</code> / <code>admin123</code> or <code>muskan@college.edu</code> / <code>student123</code>
+        </p>
+        <div class="modal-actions">
+          <button type="button" id="cancelAuthBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Sign In</button>
+        </div>
+      </form>
     </div>
   </div>
 

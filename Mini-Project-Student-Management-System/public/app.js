@@ -50,7 +50,9 @@ document.querySelectorAll('.tab').forEach((btn) => {
 
     if (btn.dataset.tab === 'coursesTab') loadCourses();
     if (btn.dataset.tab === 'attendanceTab') loadAttendanceSummary();
+    if (btn.dataset.tab === 'marksTab') initMarksTab();
     if (btn.dataset.tab === 'analyticsTab') loadAnalytics();
+    if (btn.dataset.tab === 'notificationsTab') loadNotifications();
     if (btn.dataset.tab === 'activityTab') loadActivityLogs();
   });
 });
@@ -71,15 +73,32 @@ async function loadStats() {
 // ======================================================
 // Students Tab
 // ======================================================
+let currentPage = 1;
+const PAGE_SIZE = 5;
+
 async function loadStudents() {
   const params = new URLSearchParams({
     search: searchInput.value.trim(),
     course: courseFilter.value,
     sortBy: sortSelect.value,
+    page: currentPage,
+    limit: PAGE_SIZE,
   });
   const res = await fetch(`/api/students?${params}`);
   const json = await res.json();
   students = json.data || [];
+  const p = json.pagination;
+
+  const pagEl = document.getElementById('studentPagination');
+  if (p && p.totalPages > 1) {
+    pagEl.innerHTML = `
+      <button class="btn btn-secondary btn-sm" ${!p.hasPrev ? 'disabled' : ''} onclick="changeStudentPage(${p.page - 1})">← Prev</button>
+      <span>Page ${p.page} of ${p.totalPages} (${p.totalItems} students)</span>
+      <button class="btn btn-secondary btn-sm" ${!p.hasNext ? 'disabled' : ''} onclick="changeStudentPage(${p.page + 1})">Next →</button>
+    `;
+  } else {
+    pagEl.innerHTML = p ? `<span>Showing ${p.totalItems} student(s)</span>` : '';
+  }
 
   if (!students.length) {
     studentRows.innerHTML = '';
@@ -511,6 +530,7 @@ document.addEventListener('keydown', (e) => {
     studentModal.classList.add('hidden');
     courseModal.classList.add('hidden');
     profileModal.classList.add('hidden');
+    authModal.classList.add('hidden');
   } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
     e.preventDefault();
     searchInput.focus();
@@ -533,10 +553,213 @@ themeToggleBtn.addEventListener('click', () => {
 applyTheme(localStorage.getItem('campustrack-theme') || 'dark');
 
 // ======================================================
+// Pagination Helper
+// ======================================================
+window.changeStudentPage = function (nextPage) {
+  currentPage = Math.max(1, nextPage);
+  loadStudents();
+};
+
+// ======================================================
+// Authentication (Sign In / Sign Out with sessionStorage)
+// ======================================================
+const authBtn = document.getElementById('authBtn');
+const authModal = document.getElementById('authModal');
+
+function updateAuthUI() {
+  const raw = sessionStorage.getItem('campustrack-user');
+  if (raw) {
+    const user = JSON.parse(raw);
+    authBtn.textContent = `👤 ${user.name.split(' ')[0]} (${user.role}) • Sign Out`;
+  } else {
+    authBtn.textContent = '🔐 Sign In';
+  }
+}
+
+authBtn.addEventListener('click', () => {
+  if (sessionStorage.getItem('campustrack-token')) {
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    sessionStorage.removeItem('campustrack-token');
+    sessionStorage.removeItem('campustrack-user');
+    updateAuthUI();
+    showToast('Signed out successfully.');
+  } else {
+    authModal.classList.remove('hidden');
+  }
+});
+
+document.getElementById('closeAuthModal').addEventListener('click', () => authModal.classList.add('hidden'));
+document.getElementById('cancelAuthBtn').addEventListener('click', () => authModal.classList.add('hidden'));
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: document.getElementById('loginEmail').value,
+      password: document.getElementById('loginPassword').value,
+    }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    sessionStorage.setItem('campustrack-token', json.token);
+    sessionStorage.setItem('campustrack-user', JSON.stringify(json.user));
+    authModal.classList.add('hidden');
+    updateAuthUI();
+    showToast(`Welcome, ${json.user.name}!`);
+  } else {
+    showToast(json.message || 'Login failed.');
+  }
+});
+updateAuthUI();
+
+// ======================================================
+// Marks & Semester Result Reports Tab
+// ======================================================
+async function initMarksTab() {
+  const res = await fetch('/api/students');
+  const json = await res.json();
+  const all = json.data || [];
+  const options = all
+    .map((s) => `<option value="${escapeHTML(s._id)}">${escapeHTML(s.rollNo)} — ${escapeHTML(s.name)}</option>`)
+    .join('');
+  document.getElementById('reportStudentSelect').innerHTML = options;
+  document.getElementById('markStudentId').innerHTML = options;
+  if (all.length) loadResultReport(all[0]._id);
+}
+
+async function loadResultReport(studentId) {
+  const res = await fetch(`/api/marks/report/${studentId}`);
+  const json = await res.json();
+  if (!res.ok) return;
+  const r = json.data;
+  const card = document.getElementById('resultReportCard');
+  const rows = r.subjects.length
+    ? r.subjects
+        .map(
+          (m) => `
+          <tr>
+            <td><code>${escapeHTML(m.courseCode)}</code></td>
+            <td>${escapeHTML(m.subjectName)}</td>
+            <td>${escapeHTML(m.examType)}</td>
+            <td>${m.credits}</td>
+            <td>${m.marksObtained} / ${m.maxMarks}</td>
+            <td><strong>${escapeHTML(m.grade)}</strong> (${m.gradePoint})</td>
+          </tr>`
+        )
+        .join('')
+    : '<tr><td colspan="6" class="muted">No marks recorded yet for this student.</td></tr>';
+
+  card.innerHTML = `
+    <div class="profile-header">
+      <div>
+        <h3>${escapeHTML(r.studentName)} — Semester ${r.semester} Result</h3>
+        <p class="muted">${escapeHTML(r.rollNo)} • ${escapeHTML(r.course)}</p>
+      </div>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <span class="${r.resultStatus === 'PASS' ? 'pass-badge' : 'fail-badge'}">${r.resultStatus}</span>
+        <span class="cgpa-tag">SGPA ${r.sgpa}</span>
+      </div>
+    </div>
+    <p class="muted" style="margin-bottom:0.8rem;">Total: <strong>${r.totalObtained} / ${r.totalMax}</strong> (${r.overallPercentage}%) • Total Credits: <strong>${r.totalCredits}</strong></p>
+    <div class="table-wrap" style="margin-bottom:0;">
+      <table>
+        <thead><tr><th>Code</th><th>Subject</th><th>Exam</th><th>Credits</th><th>Marks</th><th>Grade (GP)</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+  card.classList.remove('hidden');
+}
+
+document.getElementById('loadReportBtn').addEventListener('click', () => {
+  const id = document.getElementById('reportStudentSelect').value;
+  if (id) loadResultReport(id);
+});
+
+document.getElementById('markForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    studentId: document.getElementById('markStudentId').value,
+    courseCode: document.getElementById('markCourseCode').value,
+    subjectName: document.getElementById('markSubjectName').value,
+    marksObtained: Number(document.getElementById('markObtained').value),
+    maxMarks: 100,
+    credits: Number(document.getElementById('markCredits').value),
+    examType: document.getElementById('markExamType').value,
+  };
+  const res = await fetch('/api/marks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    showToast(`Saved marks (${json.data.grade})!`);
+    e.target.reset();
+    document.getElementById('markCredits').value = 4;
+    loadResultReport(payload.studentId);
+  } else {
+    showToast(json.message || 'Could not save marks.');
+  }
+});
+
+// ======================================================
+// Notifications Center
+// ======================================================
+async function loadNotifications() {
+  const res = await fetch('/api/notifications');
+  const json = await res.json();
+  const list = json.data || [];
+  const badge = document.getElementById('notifBadge');
+  if (json.unreadCount > 0) {
+    badge.textContent = json.unreadCount;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+  const el = document.getElementById('notifList');
+  if (!el) return;
+  el.innerHTML = list
+    .map(
+      (n) => `
+      <li class="${n.read ? '' : 'unread-item'}">
+        <span><span class="tag">${escapeHTML(n.type.toUpperCase())}</span> <strong>${escapeHTML(n.title)}</strong> — ${escapeHTML(n.message)}</span>
+        ${n.read ? '<span class="time">Read</span>' : `<button class="btn btn-secondary btn-sm" onclick="markNotifRead('${escapeHTML(n._id)}')">Mark Read</button>`}
+      </li>`
+    )
+    .join('');
+}
+
+window.markNotifRead = async function (id) {
+  await fetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+  loadNotifications();
+};
+
+document.getElementById('notifForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch('/api/notifications', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: document.getElementById('notifTitle').value,
+      message: document.getElementById('notifMessage').value,
+      type: document.getElementById('notifType').value,
+    }),
+  });
+  if (res.ok) {
+    e.target.reset();
+    showToast('Notification posted!');
+    loadNotifications();
+  }
+});
+
+// ======================================================
 // Wiring & Initial Load
 // ======================================================
 async function refreshAll() {
-  await Promise.all([loadStats(), loadStudents()]);
+  await Promise.all([loadStats(), loadStudents(), loadNotifications()]);
 }
 
 document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
