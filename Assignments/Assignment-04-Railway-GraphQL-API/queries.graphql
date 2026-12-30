@@ -1,0 +1,54 @@
+# Assignment 4 — Railway Ticket Booking GraphQL Operations
+
+query SearchMumbaiToDelhi {
+  searchTrains(source: "Mumbai", destination: "Delhi") {
+    id
+    trainNumber
+    name
+    availableSeats
+  }
+}
+
+query AllTrains {
+  allTrains {
+    id
+    trainNumber
+    name
+    source
+    destination
+    availableSeats
+  }
+}
+
+query LookupBooking {
+  bookingByPNR(pnr: "PNR1001") {
+    pnr
+    seatClass
+    status
+    train { name source destination availableSeats }
+    passenger { name age }
+  }
+}
+
+mutation BookTicket {
+  bookTicket(input: {
+    trainId: "T1",
+    passengerName: "Ananya",
+    passengerAge: 21,
+    seatClass: AC_2
+  }) {
+    pnr
+    seatClass
+    status
+    train { name availableSeats }
+    passenger { name bookings { pnr status } }
+  }
+}
+
+mutation CancelTicket {
+  cancelTicket(pnr: "PNR1002") {
+    pnr
+    status
+    train { name availableSeats }
+  }
+}
