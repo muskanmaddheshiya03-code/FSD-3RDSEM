@@ -1,0 +1,30 @@
+{
+  "info": {
+    "name": "Assignment 5 - Student Records REST API (MongoDB)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Create Student",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Muskan Maddheshiya\",\n  \"email\": \"muskan@college.edu\",\n  \"age\": 20,\n  \"course\": \"B.Tech CSE\"\n}" },
+        "url": "http://localhost:5001/students"
+      }
+    },
+    { "name": "Get All Students", "request": { "method": "GET", "url": "http://localhost:5001/students" } },
+    { "name": "Get Students (minAge=20)", "request": { "method": "GET", "url": "http://localhost:5001/students?minAge=20" } },
+    { "name": "Get Student By ID", "request": { "method": "GET", "url": "http://localhost:5001/students/:id" } },
+    {
+      "name": "Update Student ($set)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"age\": 21\n}" },
+        "url": "http://localhost:5001/students/:id"
+      }
+    },
+    { "name": "Delete Student", "request": { "method": "DELETE", "url": "http://localhost:5001/students/:id" } }
+  ]
+}
