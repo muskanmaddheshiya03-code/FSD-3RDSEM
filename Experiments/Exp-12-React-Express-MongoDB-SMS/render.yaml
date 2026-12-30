@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: fsd-exp12-sms-backend
+    env: docker
+    rootDir: Experiments/Exp-12-React-Express-MongoDB-SMS/backend
+    plan: free
+    envVars:
+      - key: PORT
+        value: 5012
+      - key: MONGO_URI
+        sync: false
+
+  - type: web
+    name: fsd-exp12-sms-frontend
+    env: static
+    rootDir: Experiments/Exp-12-React-Express-MongoDB-SMS/frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
