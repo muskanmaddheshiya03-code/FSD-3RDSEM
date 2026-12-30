@@ -10,9 +10,14 @@ const ActivityLog = require('./models/ActivityLog');
 const User = require('./models/User');
 const Mark = require('./models/Mark');
 const Notification = require('./models/Notification');
+const TimetableEntry = require('./models/TimetableEntry');
+const FeeRecord = require('./models/FeeRecord');
+const LibraryBook = require('./models/LibraryBook');
+const LibraryLoan = require('./models/LibraryLoan');
 
 const requestLogger = require('./middleware/logger');
 const securityHeaders = require('./middleware/security');
+const { createRateLimiter } = require('./middleware/rateLimiter');
 const { attachUserIfPresent, requireAuth, requireRole } = require('./middleware/auth');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const {
@@ -30,6 +35,15 @@ const {
 const { hashPassword, verifyPassword, signToken } = require('./utils/auth');
 const { computeGradeFromScore, validateMarkPayload, buildResultReport } = require('./utils/marks');
 const { paginate } = require('./utils/pagination');
+const { validateTimetableEntry, detectScheduleConflicts } = require('./utils/timetable');
+const {
+  computeTotalFee,
+  resolveFeeStatus,
+  validateFeePayload,
+  computeFeeSummary,
+  generateReceiptNumber,
+} = require('./utils/fees');
+const { buildReportPayload } = require('./utils/reports');
 
 const app = express();
 const PORT = process.env.PORT || 5050;
@@ -37,6 +51,7 @@ const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/studentDB'
 
 app.use(express.json());
 app.use(securityHeaders);
+app.use(createRateLimiter({ windowMs: 60 * 1000, maxRequests: 180 }));
 app.use(requestLogger);
 app.use(attachUserIfPresent);
 app.use(express.static(path.join(__dirname, 'public')));
@@ -101,6 +116,34 @@ let memoryNotifications = [
   { _id: 'n2', title: 'Semester 3 Results', message: 'End-Term marks entry is now open for B.Tech CSE.', type: 'info', read: false, createdAt: new Date().toISOString() },
 ];
 let memNotifSeq = 3;
+
+let memoryTimetable = [
+  { _id: 't1', day: 'Monday', startTime: '09:00', endTime: '10:00', courseCode: '25CS301', subjectName: 'Data Structures & Algorithms', faculty: 'Dr. Nair', room: 'CS-101', department: 'B.Tech CSE', semester: 3 },
+  { _id: 't2', day: 'Monday', startTime: '10:15', endTime: '11:15', courseCode: '25CS302', subjectName: 'Database Management Systems', faculty: 'Prof. Rao', room: 'CS-102', department: 'B.Tech CSE', semester: 3 },
+  { _id: 't3', day: 'Tuesday', startTime: '11:30', endTime: '13:30', courseCode: '25VA351', subjectName: 'FSD Workshop-I Lab', faculty: 'Prof. Mehta', room: 'LAB-2', department: 'B.Tech CSE', semester: 3 },
+  { _id: 't4', day: 'Wednesday', startTime: '09:00', endTime: '10:00', courseCode: '25CS303', subjectName: 'Operating Systems', faculty: 'Dr. Kulkarni', room: 'IT-201', department: 'B.Tech IT', semester: 3 },
+];
+let memTimetableSeq = 5;
+
+let memoryFees = [
+  { _id: 'f1', studentId: '1', semester: 3, tuitionFee: 45000, hostelFee: 18000, examFee: 2000, amountPaid: 65000, dueDate: '2026-12-31', status: 'PAID', receipts: [{ receiptNo: 'RCP-2026-0001', amount: 65000, method: 'Bank Transfer', paidAt: new Date().toISOString(), note: 'Full semester payment' }] },
+  { _id: 'f2', studentId: '2', semester: 3, tuitionFee: 45000, hostelFee: 0, examFee: 2000, amountPaid: 25000, dueDate: '2027-01-15', status: 'PARTIAL', receipts: [{ receiptNo: 'RCP-2026-0002', amount: 25000, method: 'UPI-Recorded', paidAt: new Date().toISOString(), note: 'First installment' }] },
+  { _id: 'f3', studentId: '3', semester: 3, tuitionFee: 45000, hostelFee: 18000, examFee: 2000, amountPaid: 0, dueDate: '2027-01-15', status: 'PENDING', receipts: [] },
+];
+let memFeeSeq = 4;
+let memReceiptSeq = 3;
+
+let memoryLibraryBooks = [
+  { _id: 'b1', title: 'Eloquent JavaScript', author: 'Marijn Haverbeke', isbn: '978-1593279509', category: 'Programming', totalCopies: 5, availableCopies: 4 },
+  { _id: 'b2', title: 'Clean Code', author: 'Robert C. Martin', isbn: '978-0132350884', category: 'Software Engineering', totalCopies: 3, availableCopies: 3 },
+  { _id: 'b3', title: 'MongoDB: The Definitive Guide', author: 'Shannon Bradshaw', isbn: '978-1491954461', category: 'Database', totalCopies: 4, availableCopies: 4 },
+];
+let memBookSeq = 4;
+
+let memoryLibraryLoans = [
+  { _id: 'ln1', bookId: 'b1', bookTitle: 'Eloquent JavaScript', studentId: '1', studentName: 'Muskan Maddheshiya', issuedAt: '2026-12-18', dueDate: '2026-12-28', returnedAt: null, fineAmount: 0 },
+];
+let memLoanSeq = 2;
 
 async function recordActivity(action, entity, message) {
   try {
@@ -921,6 +964,328 @@ app.patch('/api/notifications/:id/read', async (req, res, next) => {
     if (!item) return res.status(404).json({ success: false, message: 'Notification not found.' });
     item.read = true;
     res.json({ success: true, data: item });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ======================================================
+// Module 5: Timetable Management (with conflict detection)
+// ======================================================
+app.get('/api/timetable', async (req, res, next) => {
+  try {
+    const entries = useMongo
+      ? await TimetableEntry.find().sort({ day: 1, startTime: 1 }).lean()
+      : [...memoryTimetable];
+    const dayFilter = req.query.day;
+    const data = dayFilter && dayFilter !== 'ALL' ? entries.filter((e) => e.day === dayFilter) : entries;
+    res.json({ success: true, count: data.length, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/timetable', async (req, res, next) => {
+  try {
+    const errors = validateTimetableEntry(req.body);
+    if (errors.length) return res.status(400).json({ success: false, message: errors.join(' ') });
+
+    const existing = useMongo ? await TimetableEntry.find().lean() : memoryTimetable;
+    const conflicts = detectScheduleConflicts(req.body, existing);
+    if (conflicts.length) {
+      return res.status(409).json({
+        success: false,
+        message: conflicts.map((c) => c.message).join(' '),
+        conflicts,
+      });
+    }
+
+    const clean = {
+      day: req.body.day,
+      startTime: req.body.startTime,
+      endTime: req.body.endTime,
+      courseCode: String(req.body.courseCode).trim().toUpperCase(),
+      subjectName: String(req.body.subjectName).trim(),
+      faculty: String(req.body.faculty).trim(),
+      room: String(req.body.room).trim(),
+      department: String(req.body.department || 'B.Tech CSE').trim(),
+      semester: Number(req.body.semester || 3),
+    };
+
+    const created = useMongo
+      ? await TimetableEntry.create(clean)
+      : (() => {
+          const item = { _id: `t${memTimetableSeq++}`, ...clean };
+          memoryTimetable.push(item);
+          return item;
+        })();
+
+    await recordActivity('CREATE', 'Timetable', `Scheduled ${clean.courseCode} on ${clean.day} ${clean.startTime}-${clean.endTime} (${clean.room})`);
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/timetable/:id', async (req, res, next) => {
+  try {
+    if (useMongo) {
+      const deleted = await TimetableEntry.findByIdAndDelete(req.params.id);
+      if (!deleted) return res.status(404).json({ success: false, message: 'Schedule entry not found.' });
+      return res.json({ success: true, message: 'Schedule entry removed.' });
+    }
+    const idx = memoryTimetable.findIndex((e) => e._id === req.params.id);
+    if (idx === -1) return res.status(404).json({ success: false, message: 'Schedule entry not found.' });
+    memoryTimetable.splice(idx, 1);
+    res.json({ success: true, message: 'Schedule entry removed.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ======================================================
+// Module 7: Library Management (Catalog, Issue/Return, Fines)
+// ======================================================
+app.get('/api/library/books', async (req, res, next) => {
+  try {
+    const q = String(req.query.search || '').trim().toLowerCase();
+    let list = useMongo ? await LibraryBook.find().sort({ title: 1 }).lean() : [...memoryLibraryBooks];
+    if (q) {
+      list = list.filter(
+        (b) =>
+          b.title.toLowerCase().includes(q) ||
+          b.author.toLowerCase().includes(q) ||
+          b.category.toLowerCase().includes(q)
+      );
+    }
+    res.json({ success: true, count: list.length, data: list });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/library/books', async (req, res, next) => {
+  try {
+    const { title, author, isbn, category = 'Computer Science', totalCopies = 1 } = req.body;
+    if (!title || !author) {
+      return res.status(400).json({ success: false, message: 'title and author are required.' });
+    }
+    const copies = Math.max(1, Number(totalCopies) || 1);
+    const clean = {
+      title: String(title).trim(),
+      author: String(author).trim(),
+      isbn: isbn ? String(isbn).trim() : undefined,
+      category: String(category).trim(),
+      totalCopies: copies,
+      availableCopies: copies,
+    };
+    const created = useMongo
+      ? await LibraryBook.create(clean)
+      : (() => {
+          const item = { _id: `b${memBookSeq++}`, ...clean };
+          memoryLibraryBooks.push(item);
+          return item;
+        })();
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/library/loans', async (req, res, next) => {
+  try {
+    const loans = useMongo
+      ? await LibraryLoan.find().sort({ createdAt: -1 }).lean()
+      : [...memoryLibraryLoans].reverse();
+    res.json({ success: true, count: loans.length, data: loans });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/library/issue', async (req, res, next) => {
+  try {
+    const { bookId, studentId, loanDays = 7 } = req.body;
+    if (!bookId || !studentId) {
+      return res.status(400).json({ success: false, message: 'bookId and studentId are required.' });
+    }
+    const book = useMongo
+      ? await LibraryBook.findById(bookId)
+      : memoryLibraryBooks.find((b) => b._id === String(bookId));
+    if (!book) return res.status(404).json({ success: false, message: 'Book not found.' });
+    if (book.availableCopies <= 0) {
+      return res.status(400).json({ success: false, message: `"${book.title}" has no copies available.` });
+    }
+
+    const students = await fetchAllStudents();
+    const student = students.find((s) => String(s._id) === String(studentId));
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found.' });
+
+    const now = new Date();
+    const due = new Date(now.getTime() + Number(loanDays) * 86400000);
+    book.availableCopies -= 1;
+    if (useMongo) await book.save();
+
+    const loanData = {
+      bookId: String(book._id),
+      bookTitle: book.title,
+      studentId: String(student._id),
+      studentName: student.name,
+      issuedAt: now.toISOString().slice(0, 10),
+      dueDate: due.toISOString().slice(0, 10),
+      returnedAt: null,
+      fineAmount: 0,
+    };
+    const created = useMongo
+      ? await LibraryLoan.create(loanData)
+      : (() => {
+          const item = { _id: `ln${memLoanSeq++}`, ...loanData };
+          memoryLibraryLoans.push(item);
+          return item;
+        })();
+
+    await recordActivity('LIBRARY', 'Loan', `Issued "${book.title}" to ${student.name}`);
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/library/return/:loanId', async (req, res, next) => {
+  try {
+    const loan = useMongo
+      ? await LibraryLoan.findById(req.params.loanId)
+      : memoryLibraryLoans.find((l) => l._id === req.params.loanId);
+    if (!loan) return res.status(404).json({ success: false, message: 'Loan record not found.' });
+    if (loan.returnedAt) return res.status(400).json({ success: false, message: 'Book already returned.' });
+
+    const returnDate = req.body.returnDate || new Date().toISOString().slice(0, 10);
+    const overdueDays = Math.max(
+      0,
+      Math.floor((new Date(returnDate) - new Date(loan.dueDate)) / 86400000)
+    );
+    loan.returnedAt = returnDate;
+    loan.fineAmount = overdueDays * 10;
+    if (useMongo) await loan.save();
+
+    const book = useMongo
+      ? await LibraryBook.findById(loan.bookId)
+      : memoryLibraryBooks.find((b) => b._id === loan.bookId);
+    if (book) {
+      book.availableCopies = Math.min(book.totalCopies, book.availableCopies + 1);
+      if (useMongo) await book.save();
+    }
+
+    res.json({ success: true, data: loan });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ======================================================
+// Module 8: Fee Management (Offline administrative records only)
+// ======================================================
+app.get('/api/fees', async (req, res, next) => {
+  try {
+    const records = useMongo ? await FeeRecord.find().sort({ dueDate: 1 }).lean() : [...memoryFees];
+    const summary = computeFeeSummary(records);
+    res.json({ success: true, count: records.length, summary, data: records });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/fees', async (req, res, next) => {
+  try {
+    const errors = validateFeePayload(req.body);
+    if (errors.length) return res.status(400).json({ success: false, message: errors.join(' ') });
+
+    const total = computeTotalFee(req.body);
+    const paid = Number(req.body.amountPaid || 0);
+    const clean = {
+      studentId: String(req.body.studentId),
+      semester: Number(req.body.semester),
+      tuitionFee: Number(req.body.tuitionFee || 0),
+      hostelFee: Number(req.body.hostelFee || 0),
+      examFee: Number(req.body.examFee || 0),
+      amountPaid: paid,
+      dueDate: req.body.dueDate,
+      status: resolveFeeStatus(total, paid),
+      receipts: [],
+    };
+    const created = useMongo
+      ? await FeeRecord.create(clean)
+      : (() => {
+          const item = { _id: `f${memFeeSeq++}`, ...clean };
+          memoryFees.push(item);
+          return item;
+        })();
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/fees/:id/pay', async (req, res, next) => {
+  try {
+    const amount = Number(req.body.amount);
+    if (Number.isNaN(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, message: 'Payment amount must be positive.' });
+    }
+    const fee = useMongo
+      ? await FeeRecord.findById(req.params.id)
+      : memoryFees.find((f) => f._id === req.params.id);
+    if (!fee) return res.status(404).json({ success: false, message: 'Fee record not found.' });
+
+    const total = computeTotalFee(fee);
+    fee.amountPaid = Math.min(total, Number(fee.amountPaid || 0) + amount);
+    fee.status = resolveFeeStatus(total, fee.amountPaid);
+
+    const receipt = {
+      receiptNo: generateReceiptNumber(memReceiptSeq++),
+      amount,
+      method: req.body.method || 'Bank Transfer',
+      paidAt: new Date().toISOString(),
+      note: String(req.body.note || '').trim(),
+    };
+    fee.receipts.push(receipt);
+    if (useMongo) await fee.save();
+
+    await recordActivity('FEES', 'FeeRecord', `Recorded INR ${amount} payment (${receipt.receiptNo})`);
+    res.json({ success: true, receipt, data: fee });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ======================================================
+// Module 9: Consolidated Reports (JSON + CSV)
+// ======================================================
+app.get('/api/reports/:type', async (req, res, next) => {
+  try {
+    const type = req.params.type.toLowerCase();
+    const [students, attendance, fees, books, marks] = await Promise.all([
+      fetchAllStudents(),
+      fetchAllAttendance(),
+      useMongo ? FeeRecord.find().lean() : memoryFees,
+      useMongo ? LibraryBook.find().lean() : memoryLibraryBooks,
+      useMongo ? Mark.find().lean() : memoryMarks,
+    ]);
+    const attendanceSummary = computeAttendanceSummary(students, attendance);
+    const report = buildReportPayload(type, { students, attendanceSummary, fees, books, marks });
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: 'Unknown report type. Use: students, attendance, fees, library, or marks.',
+      });
+    }
+
+    if (req.query.format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="campustrack-${type}-report.csv"`);
+      return res.send(report.csv);
+    }
+    res.json({ success: true, data: report });
   } catch (err) {
     next(err);
   }
