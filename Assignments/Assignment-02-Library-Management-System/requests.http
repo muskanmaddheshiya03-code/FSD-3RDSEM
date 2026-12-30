@@ -1,0 +1,28 @@
+@baseUrl = http://localhost:3003
+
+### Get all books
+GET {{baseUrl}}/books
+
+### Add a new book
+POST {{baseUrl}}/books
+Content-Type: application/json
+
+{
+  "title": "You Don't Know JS",
+  "author": "Kyle Simpson",
+  "isbn": "978-1491904244",
+  "year": 2015,
+  "genre": "JavaScript",
+  "status": "Available"
+}
+
+### Update book #1
+PUT {{baseUrl}}/books/1
+Content-Type: application/json
+
+{
+  "status": "Issued"
+}
+
+### Delete book #4
+DELETE {{baseUrl}}/books/4
