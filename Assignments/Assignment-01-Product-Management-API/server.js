@@ -1,6 +1,11 @@
 // Assignment 1: Product Management REST API (Node.js + Express.js)
 
 const express = require('express');
+const {
+  validateProduct,
+  filterAndSortProducts,
+  computeInventoryStats,
+} = require('./lib/productUtils');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -13,15 +18,18 @@ let products = [
   { id: 2, name: 'Mechanical Keyboard', category: 'Electronics', price: 2499, quantity: 12 },
   { id: 3, name: 'JavaScript Handbook', category: 'Books', price: 599, quantity: 40 },
   { id: 4, name: 'Notebook Pack', category: 'Stationery', price: 299, quantity: 60 },
+  { id: 5, name: 'USB-C Hub', category: 'Electronics', price: 1499, quantity: 8 },
 ];
-let nextId = 5;
+let nextId = 6;
 
 // Home route
 app.get('/', (req, res) => {
   res.json({
     message: 'Product Management REST API is running',
     routes: {
-      getAll: 'GET /products',
+      getAll: 'GET /products (?search=&minPrice=&maxPrice=&sortBy=)',
+      getStats: 'GET /products/stats',
+      lowStock: 'GET /products/low-stock (?threshold=15)',
       getById: 'GET /products/:id',
       getByCategory: 'GET /products/category/:category',
       create: 'POST /products',
@@ -31,8 +39,20 @@ app.get('/', (req, res) => {
   });
 });
 
+// Inventory stats (declared before /products/:id)
+app.get('/products/stats', (req, res) => {
+  const threshold = Number(req.query.threshold) || 15;
+  res.status(200).json({ success: true, data: computeInventoryStats(products, threshold) });
+});
+
+// Low-stock alert route
+app.get('/products/low-stock', (req, res) => {
+  const threshold = Number(req.query.threshold) || 15;
+  const lowStock = products.filter((p) => p.quantity <= threshold);
+  res.status(200).json({ success: true, threshold, count: lowStock.length, data: lowStock });
+});
+
 // GET /products/category/:category - Filter products by category
-// (Declared before /products/:id so "category" is not matched as an ID)
 app.get('/products/category/:category', (req, res) => {
   const categoryQuery = req.params.category.trim().toLowerCase();
   const filtered = products.filter((p) => p.category.toLowerCase() === categoryQuery);
@@ -47,9 +67,10 @@ app.get('/products/category/:category', (req, res) => {
   res.status(200).json({ success: true, count: filtered.length, data: filtered });
 });
 
-// GET /products - Display all products
+// GET /products - Display all products (supports search, minPrice, maxPrice, sortBy)
 app.get('/products', (req, res) => {
-  res.status(200).json({ success: true, count: products.length, data: products });
+  const list = filterAndSortProducts(products, req.query);
+  res.status(200).json({ success: true, count: list.length, data: list });
 });
 
 // GET /products/:id - Display a particular product
@@ -69,22 +90,12 @@ app.get('/products/:id', (req, res) => {
 
 // POST /products - Add a new product
 app.post('/products', (req, res) => {
+  const errors = validateProduct(req.body, false);
+  if (errors.length) {
+    return res.status(400).json({ success: false, message: errors.join(' ') });
+  }
+
   const { name, category, price, quantity } = req.body;
-
-  if (!name || !category || price === undefined || quantity === undefined) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please provide name, category, price, and quantity.',
-    });
-  }
-
-  if (Number(price) < 0 || Number(quantity) < 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Price and quantity must be non-negative numbers.',
-    });
-  }
-
   const newProduct = {
     id: nextId++,
     name: String(name).trim(),
@@ -107,6 +118,11 @@ app.put('/products/:id', (req, res) => {
       success: false,
       message: `Cannot update: Product with ID ${req.params.id} not found.`,
     });
+  }
+
+  const errors = validateProduct(req.body, true);
+  if (errors.length) {
+    return res.status(400).json({ success: false, message: errors.join(' ') });
   }
 
   const { name, category, price, quantity } = req.body;
@@ -141,6 +157,10 @@ app.delete('/products/:id', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Assignment 1 Product Management API running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Assignment 1 Product Management API running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
