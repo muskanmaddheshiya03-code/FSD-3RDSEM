@@ -50,6 +50,9 @@ npm start
 - Sample execution outputs are included in **`OUTPUT.md`** files across experiments.
 - See [`VIVA_QUESTIONS.md`](./VIVA_QUESTIONS.md) for quick FSD Workshop-I viva preparation.
 
+## Certificates
+- **MongoDB (Unstop)** — [`Certificates/Unstop-MongoDB-Certificate.pdf`](./Certificates/Unstop-MongoDB-Certificate.pdf)
+
 ## Author
 - **Muskan Maddheshiya** — B.Tech 3rd Semester
 - GitHub: [FSD-3RDSEM](https://github.com/muskanmaddheshiya03-code/FSD-3RDSEM)
