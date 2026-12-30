@@ -16,6 +16,7 @@ const {
   validateAttendanceRecord,
 } = require('./middleware/validate');
 const {
+  getGradeLabel,
   computeGradeDistribution,
   computeCourseBreakdown,
   computeAttendanceSummary,
@@ -222,6 +223,101 @@ app.post('/api/students', async (req, res, next) => {
     memoryStudents.push(created);
     await recordActivity('CREATE', 'Student', `Enrolled ${created.name} (${created.rollNo})`);
     return res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Bulk import students (CSV upload parsed on frontend)
+app.post('/api/students/bulk', async (req, res, next) => {
+  try {
+    const incoming = Array.isArray(req.body.students) ? req.body.students : [];
+    if (!incoming.length) {
+      return res.status(400).json({ success: false, message: 'Provide a non-empty students array.' });
+    }
+
+    const inserted = [];
+    const skipped = [];
+
+    for (const raw of incoming) {
+      const errors = validateStudentPayload(raw, false);
+      if (errors.length) {
+        skipped.push({ rollNo: raw.rollNo || 'N/A', reason: errors.join(' ') });
+        continue;
+      }
+
+      const clean = {
+        name: String(raw.name).trim(),
+        rollNo: String(raw.rollNo).trim().toUpperCase(),
+        email: String(raw.email).trim().toLowerCase(),
+        course: String(raw.course).trim(),
+        semester: Number(raw.semester || 3),
+        age: Number(raw.age || 20),
+        cgpa: Number(raw.cgpa ?? 8.0),
+      };
+
+      if (useMongo) {
+        try {
+          const doc = await Student.create(clean);
+          inserted.push(doc);
+        } catch (err) {
+          skipped.push({ rollNo: clean.rollNo, reason: err.code === 11000 ? 'Duplicate rollNo/email' : err.message });
+        }
+      } else {
+        const dup = memoryStudents.some((s) => s.email === clean.email || s.rollNo === clean.rollNo);
+        if (dup) {
+          skipped.push({ rollNo: clean.rollNo, reason: 'Duplicate rollNo/email' });
+          continue;
+        }
+        const doc = { _id: String(memStudentSeq++), ...clean };
+        memoryStudents.push(doc);
+        inserted.push(doc);
+      }
+    }
+
+    await recordActivity('IMPORT', 'Student', `Bulk imported ${inserted.length} student(s), skipped ${skipped.length}.`);
+    res.status(201).json({
+      success: true,
+      insertedCount: inserted.length,
+      skippedCount: skipped.length,
+      inserted,
+      skipped,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Full Student Profile (details + grade label + attendance summary)
+app.get('/api/students/:id/profile', async (req, res, next) => {
+  try {
+    const id = req.params.id;
+    let student;
+    if (useMongo) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+      }
+      student = await Student.findById(id).lean();
+    } else {
+      student = memoryStudents.find((s) => s._id === id);
+    }
+
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found.' });
+    }
+
+    const records = await fetchAllAttendance({ studentId: String(student._id) });
+    const [attendanceSummary] = computeAttendanceSummary([student], records);
+
+    res.json({
+      success: true,
+      data: {
+        student,
+        gradeLabel: getGradeLabel(student.cgpa),
+        attendance: attendanceSummary,
+        recentAttendance: records.slice(0, 10),
+      },
+    });
   } catch (err) {
     next(err);
   }
