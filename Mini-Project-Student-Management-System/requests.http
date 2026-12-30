@@ -36,3 +36,40 @@ Content-Type: application/json
 
 ### Delete student (replace <ID>)
 DELETE {{baseUrl}}/api/students/<ID>
+
+### Timetable entries
+GET {{baseUrl}}/api/timetable
+
+### Schedule a new class
+POST {{baseUrl}}/api/timetable
+Content-Type: application/json
+
+{
+  "day": "Thursday",
+  "startTime": "11:00",
+  "endTime": "12:00",
+  "courseCode": "25CS305",
+  "subjectName": "Computer Networks",
+  "faculty": "Dr. Verma",
+  "room": "CS-204"
+}
+
+### Library catalog
+GET {{baseUrl}}/api/library/books
+
+### Library loans
+GET {{baseUrl}}/api/library/loans
+
+### Fee records & summary
+GET {{baseUrl}}/api/fees
+
+### Consolidated reports
+GET {{baseUrl}}/api/reports/students?format=csv
+GET {{baseUrl}}/api/reports/attendance?format=csv
+GET {{baseUrl}}/api/reports/fees?format=csv
+
+### Full JSON backup snapshot
+GET {{baseUrl}}/api/backup
+
+### Self-documenting API catalog
+GET {{baseUrl}}/api/docs
