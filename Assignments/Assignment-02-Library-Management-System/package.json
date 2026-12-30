@@ -4,7 +4,8 @@
   "description": "Assignment 2: Library Management System using HTML, CSS, JS, Node.js, and Express.js",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^4.18.2"
