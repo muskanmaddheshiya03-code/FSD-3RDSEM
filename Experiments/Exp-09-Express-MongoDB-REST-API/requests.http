@@ -1,0 +1,26 @@
+@baseUrl = http://localhost:5000
+
+### Get all students
+GET {{baseUrl}}/students
+
+### Create a student
+POST {{baseUrl}}/students
+Content-Type: application/json
+
+{
+  "name": "Muskan Maddheshiya",
+  "email": "muskan@example.com",
+  "age": 20,
+  "course": "B.Tech CSE"
+}
+
+### Update student by ID (replace <ID>)
+PUT {{baseUrl}}/students/<ID>
+Content-Type: application/json
+
+{
+  "age": 21
+}
+
+### Delete student by ID (replace <ID>)
+DELETE {{baseUrl}}/students/<ID>
