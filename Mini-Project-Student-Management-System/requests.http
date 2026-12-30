@@ -1,0 +1,38 @@
+@baseUrl = http://localhost:5050
+
+### Health check
+GET {{baseUrl}}/api/health
+
+### Dashboard stats
+GET {{baseUrl}}/api/stats
+
+### List all students
+GET {{baseUrl}}/api/students
+
+### Search students
+GET {{baseUrl}}/api/students?search=Muskan&course=B.Tech%20CSE
+
+### Enroll a new student
+POST {{baseUrl}}/api/students
+Content-Type: application/json
+
+{
+  "name": "Kabir Verma",
+  "rollNo": "CS24020",
+  "email": "kabir@college.edu",
+  "course": "B.Tech CSE",
+  "semester": 3,
+  "age": 20,
+  "cgpa": 8.6
+}
+
+### Update student (replace <ID>)
+PUT {{baseUrl}}/api/students/<ID>
+Content-Type: application/json
+
+{
+  "cgpa": 9.0
+}
+
+### Delete student (replace <ID>)
+DELETE {{baseUrl}}/api/students/<ID>
