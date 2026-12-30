@@ -7,8 +7,13 @@ const Student = require('./models/Student');
 const Course = require('./models/Course');
 const Attendance = require('./models/Attendance');
 const ActivityLog = require('./models/ActivityLog');
+const User = require('./models/User');
+const Mark = require('./models/Mark');
+const Notification = require('./models/Notification');
 
 const requestLogger = require('./middleware/logger');
+const securityHeaders = require('./middleware/security');
+const { attachUserIfPresent, requireAuth, requireRole } = require('./middleware/auth');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const {
   validateStudentPayload,
@@ -22,13 +27,18 @@ const {
   computeAttendanceSummary,
   calculateSGPA,
 } = require('./utils/analytics');
+const { hashPassword, verifyPassword, signToken } = require('./utils/auth');
+const { computeGradeFromScore, validateMarkPayload, buildResultReport } = require('./utils/marks');
+const { paginate } = require('./utils/pagination');
 
 const app = express();
 const PORT = process.env.PORT || 5050;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/studentDB';
 
 app.use(express.json());
+app.use(securityHeaders);
 app.use(requestLogger);
+app.use(attachUserIfPresent);
 app.use(express.static(path.join(__dirname, 'public')));
 
 let useMongo = false;
@@ -70,6 +80,27 @@ let memoryLogs = [
   { _id: 'l1', action: 'SYSTEM', entity: 'Server', message: 'CampusTrack initialized with sample students, courses, and attendance.', timestamp: new Date().toISOString() },
 ];
 let memLogSeq = 2;
+
+// In-memory demo auth accounts (only used when MongoDB is unavailable)
+let memoryUsers = [
+  { _id: 'u1', name: 'Admin User', email: 'admin@campustrack.edu', passwordHash: hashPassword('admin123'), role: 'admin', studentId: null },
+  { _id: 'u2', name: 'Muskan Maddheshiya', email: 'muskan@college.edu', passwordHash: hashPassword('student123'), role: 'student', studentId: '1' },
+];
+let memUserSeq = 3;
+
+let memoryMarks = [
+  { _id: 'm1', studentId: '1', courseCode: '25CS301', subjectName: 'Data Structures & Algorithms', semester: 3, credits: 4, marksObtained: 88, maxMarks: 100, examType: 'End-Term', grade: 'A+', gradePoint: 9 },
+  { _id: 'm2', studentId: '1', courseCode: '25CS302', subjectName: 'Database Management Systems', semester: 3, credits: 4, marksObtained: 92, maxMarks: 100, examType: 'End-Term', grade: 'O', gradePoint: 10 },
+  { _id: 'm3', studentId: '1', courseCode: '25VA351', subjectName: 'FSD Workshop-I', semester: 3, credits: 1, marksObtained: 95, maxMarks: 100, examType: 'Practical', grade: 'O', gradePoint: 10 },
+  { _id: 'm4', studentId: '2', courseCode: '25CS301', subjectName: 'Data Structures & Algorithms', semester: 3, credits: 4, marksObtained: 76, maxMarks: 100, examType: 'End-Term', grade: 'A', gradePoint: 8 },
+];
+let memMarkSeq = 5;
+
+let memoryNotifications = [
+  { _id: 'n1', title: 'Attendance Alert', message: '2 students are currently below the 75% attendance threshold.', type: 'warning', read: false, createdAt: new Date().toISOString() },
+  { _id: 'n2', title: 'Semester 3 Results', message: 'End-Term marks entry is now open for B.Tech CSE.', type: 'info', read: false, createdAt: new Date().toISOString() },
+];
+let memNotifSeq = 3;
 
 async function recordActivity(action, entity, message) {
   try {
@@ -182,7 +213,8 @@ app.get('/api/students', async (req, res, next) => {
     else if (sortBy === 'cgpa_asc') list.sort((a, b) => Number(a.cgpa) - Number(b.cgpa));
     else if (sortBy === 'name_asc') list.sort((a, b) => a.name.localeCompare(b.name));
 
-    res.json({ success: true, count: list.length, data: list });
+    const { data, pagination } = paginate(list, req.query.page, req.query.limit);
+    res.json({ success: true, count: data.length, total: list.length, pagination, data });
   } catch (err) {
     next(err);
   }
@@ -657,6 +689,241 @@ app.get('/api/docs', (req, res) => {
       { method: 'GET', path: '/api/backup', description: 'Export full JSON snapshot' },
     ],
   });
+});
+
+// ======================================================
+// Authentication & Role-Based Authorization
+// ======================================================
+app.post('/api/auth/register', async (req, res, next) => {
+  try {
+    const { name, email, password, role = 'student', studentId = null } = req.body;
+    if (!name || !email || !password || String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name, valid email, and password (min 6 chars) are required.',
+      });
+    }
+    const cleanEmail = String(email).trim().toLowerCase();
+    const safeRole = role === 'admin' ? 'admin' : 'student';
+    const passwordHash = hashPassword(password);
+
+    let user;
+    if (useMongo) {
+      user = await User.create({ name: String(name).trim(), email: cleanEmail, passwordHash, role: safeRole, studentId });
+    } else {
+      if (memoryUsers.some((u) => u.email === cleanEmail)) {
+        return res.status(400).json({ success: false, message: 'Email already registered.' });
+      }
+      user = { _id: `u${memUserSeq++}`, name: String(name).trim(), email: cleanEmail, passwordHash, role: safeRole, studentId };
+      memoryUsers.push(user);
+    }
+
+    const token = signToken({ id: String(user._id), name: user.name, email: user.email, role: user.role, studentId: user.studentId });
+    await recordActivity('AUTH', 'User', `Registered ${user.role} account: ${user.email}`);
+    res.status(201).json({
+      success: true,
+      token,
+      user: { id: String(user._id), name: user.name, email: user.email, role: user.role, studentId: user.studentId },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/auth/login', async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: 'Email and password are required.' });
+    }
+    const cleanEmail = String(email).trim().toLowerCase();
+    const user = useMongo
+      ? await User.findOne({ email: cleanEmail }).lean()
+      : memoryUsers.find((u) => u.email === cleanEmail);
+
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+    }
+
+    const token = signToken({ id: String(user._id), name: user.name, email: user.email, role: user.role, studentId: user.studentId });
+    await recordActivity('AUTH', 'User', `Logged in: ${user.email} (${user.role})`);
+    res.json({
+      success: true,
+      token,
+      user: { id: String(user._id), name: user.name, email: user.email, role: user.role, studentId: user.studentId },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({ success: true, user: req.user });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.json({ success: true, message: 'Logged out successfully.' });
+});
+
+app.get('/api/admin/audit', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const logs = useMongo
+      ? await ActivityLog.find().sort({ timestamp: -1 }).limit(100).lean()
+      : memoryLogs.slice(0, 100);
+    res.json({ success: true, count: logs.length, data: logs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ======================================================
+// Academic Marks & Semester Result Reports
+// ======================================================
+app.get('/api/marks', async (req, res, next) => {
+  try {
+    const filter = {};
+    if (req.query.studentId) filter.studentId = String(req.query.studentId);
+    if (req.query.semester) filter.semester = Number(req.query.semester);
+
+    const marks = useMongo
+      ? await Mark.find(filter).sort({ semester: -1, courseCode: 1 }).lean()
+      : memoryMarks.filter((m) => {
+          if (filter.studentId && String(m.studentId) !== filter.studentId) return false;
+          if (filter.semester && Number(m.semester) !== filter.semester) return false;
+          return true;
+        });
+
+    res.json({ success: true, count: marks.length, data: marks });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/marks', async (req, res, next) => {
+  try {
+    const errors = validateMarkPayload(req.body);
+    if (errors.length) {
+      return res.status(400).json({ success: false, message: errors.join(' ') });
+    }
+    const { grade, gradePoint } = computeGradeFromScore(req.body.marksObtained, req.body.maxMarks ?? 100);
+    const clean = {
+      studentId: String(req.body.studentId),
+      courseCode: String(req.body.courseCode).trim().toUpperCase(),
+      subjectName: String(req.body.subjectName).trim(),
+      semester: Number(req.body.semester || 3),
+      credits: Number(req.body.credits || 3),
+      marksObtained: Number(req.body.marksObtained),
+      maxMarks: Number(req.body.maxMarks ?? 100),
+      examType: req.body.examType || 'End-Term',
+      grade,
+      gradePoint,
+    };
+
+    let created;
+    if (useMongo) {
+      created = await Mark.create(clean);
+    } else {
+      created = { _id: `m${memMarkSeq++}`, ...clean };
+      memoryMarks.push(created);
+    }
+    await recordActivity('MARKS', 'Mark', `Recorded ${clean.marksObtained}/${clean.maxMarks} (${grade}) in ${clean.courseCode}`);
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/marks/:id', async (req, res, next) => {
+  try {
+    if (useMongo) {
+      if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({ success: false, message: 'Invalid mark ID.' });
+      }
+      const deleted = await Mark.findByIdAndDelete(req.params.id);
+      if (!deleted) return res.status(404).json({ success: false, message: 'Mark record not found.' });
+      return res.json({ success: true, message: 'Mark record deleted.' });
+    }
+    const idx = memoryMarks.findIndex((m) => m._id === req.params.id);
+    if (idx === -1) return res.status(404).json({ success: false, message: 'Mark record not found.' });
+    memoryMarks.splice(idx, 1);
+    res.json({ success: true, message: 'Mark record deleted.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/marks/report/:studentId', async (req, res, next) => {
+  try {
+    const id = req.params.studentId;
+    let student;
+    if (useMongo) {
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+      }
+      student = await Student.findById(id).lean();
+    } else {
+      student = memoryStudents.find((s) => String(s._id) === String(id));
+    }
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found.' });
+
+    const records = useMongo
+      ? await Mark.find({ studentId: String(student._id) }).sort({ semester: 1, courseCode: 1 }).lean()
+      : memoryMarks.filter((m) => String(m.studentId) === String(student._id));
+
+    res.json({ success: true, data: buildResultReport(student, records) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ======================================================
+// Notifications
+// ======================================================
+app.get('/api/notifications', async (req, res, next) => {
+  try {
+    const list = useMongo
+      ? await Notification.find().sort({ createdAt: -1 }).limit(50).lean()
+      : [...memoryNotifications];
+    const unreadCount = list.filter((n) => !n.read).length;
+    res.json({ success: true, count: list.length, unreadCount, data: list });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/notifications', async (req, res, next) => {
+  try {
+    const { title, message, type = 'info' } = req.body;
+    if (!title || !message) {
+      return res.status(400).json({ success: false, message: 'Title and message are required.' });
+    }
+    let created;
+    if (useMongo) {
+      created = await Notification.create({ title: String(title).trim(), message: String(message).trim(), type });
+    } else {
+      created = { _id: `n${memNotifSeq++}`, title: String(title).trim(), message: String(message).trim(), type, read: false, createdAt: new Date().toISOString() };
+      memoryNotifications.unshift(created);
+    }
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.patch('/api/notifications/:id/read', async (req, res, next) => {
+  try {
+    if (useMongo) {
+      const updated = await Notification.findByIdAndUpdate(req.params.id, { $set: { read: true } }, { new: true });
+      if (!updated) return res.status(404).json({ success: false, message: 'Notification not found.' });
+      return res.json({ success: true, data: updated });
+    }
+    const item = memoryNotifications.find((n) => n._id === req.params.id);
+    if (!item) return res.status(404).json({ success: false, message: 'Notification not found.' });
+    item.read = true;
+    res.json({ success: true, data: item });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Centralized 404 & Error Handler
