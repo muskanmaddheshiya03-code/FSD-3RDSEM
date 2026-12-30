@@ -57,6 +57,10 @@
       <button class="tab" data-tab="coursesTab">📚 Courses</button>
       <button class="tab" data-tab="attendanceTab">🗓️ Attendance</button>
       <button class="tab" data-tab="marksTab">📝 Marks & Results</button>
+      <button class="tab" data-tab="timetableTab">🕐 Timetable</button>
+      <button class="tab" data-tab="libraryTab">📖 Library</button>
+      <button class="tab" data-tab="feesTab">💳 Fees</button>
+      <button class="tab" data-tab="reportsTab">📄 Reports</button>
       <button class="tab" data-tab="analyticsTab">📊 Analytics & SGPA</button>
       <button class="tab" data-tab="notificationsTab">🔔 Notifications <span id="notifBadge" class="notif-pill hidden">0</span></button>
       <button class="tab" data-tab="activityTab">🕒 Activity Log</button>
@@ -188,6 +192,92 @@
       </form>
 
       <div id="resultReportCard" class="card box hidden"></div>
+    </section>
+
+    <!-- TAB: TIMETABLE -->
+    <section id="timetableTab" class="tab-panel hidden">
+      <div class="card panel-head">
+        <div>
+          <h2>Weekly Timetable</h2>
+          <p class="muted">Schedule classes with automatic room & faculty conflict detection.</p>
+        </div>
+        <select id="timetableDayFilter">
+          <option value="ALL">All Days</option>
+          <option value="Monday">Monday</option>
+          <option value="Tuesday">Tuesday</option>
+          <option value="Wednesday">Wednesday</option>
+          <option value="Thursday">Thursday</option>
+          <option value="Friday">Friday</option>
+          <option value="Saturday">Saturday</option>
+        </select>
+      </div>
+      <form id="timetableForm" class="card box form-inline-grid" style="margin-bottom:1rem;">
+        <select id="ttDay">
+          <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+          <option>Thursday</option><option>Friday</option><option>Saturday</option>
+        </select>
+        <input type="time" id="ttStart" value="09:00" required />
+        <input type="time" id="ttEnd" value="10:00" required />
+        <input type="text" id="ttCode" placeholder="Code (25CS305)" required />
+        <input type="text" id="ttSubject" placeholder="Subject" required />
+        <input type="text" id="ttFaculty" placeholder="Faculty" required />
+        <input type="text" id="ttRoom" placeholder="Room" required />
+        <button type="submit" class="btn btn-primary">+ Schedule</button>
+      </form>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>Day</th><th>Time</th><th>Code</th><th>Subject</th><th>Faculty</th><th>Room</th><th>Action</th></tr></thead>
+          <tbody id="timetableRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: LIBRARY -->
+    <section id="libraryTab" class="tab-panel hidden">
+      <div class="card panel-head">
+        <div>
+          <h2>Library Catalog & Loans</h2>
+          <p class="muted">Track book copies, issue books to students, and manage returns.</p>
+        </div>
+      </div>
+      <div class="analytics-grid">
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>Title</th><th>Author</th><th>Category</th><th>Available</th></tr></thead>
+            <tbody id="libBookRows"></tbody>
+          </table>
+        </div>
+        <div class="card box">
+          <h3>Active & Past Loans</h3>
+          <ul id="libLoanList" class="activity-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: FEES -->
+    <section id="feesTab" class="tab-panel hidden">
+      <div class="stats-grid" id="feeStatsGrid"></div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>Student ID</th><th>Sem</th><th>Total Fee</th><th>Paid</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="feeRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: REPORTS -->
+    <section id="reportsTab" class="tab-panel hidden">
+      <div class="card box">
+        <h3>Export Consolidated Reports (CSV)</h3>
+        <p class="muted" style="margin-bottom:1rem;">Download live snapshots of students, attendance, marks, library, and fee records.</p>
+        <div class="topbar-actions">
+          <a class="btn btn-secondary" href="/api/reports/students?format=csv">↓ Students CSV</a>
+          <a class="btn btn-secondary" href="/api/reports/attendance?format=csv">↓ Attendance CSV</a>
+          <a class="btn btn-secondary" href="/api/reports/marks?format=csv">↓ Marks CSV</a>
+          <a class="btn btn-secondary" href="/api/reports/library?format=csv">↓ Library CSV</a>
+          <a class="btn btn-secondary" href="/api/reports/fees?format=csv">↓ Fees CSV</a>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 5: ANALYTICS & SGPA -->

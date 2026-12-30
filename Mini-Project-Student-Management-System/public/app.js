@@ -51,6 +51,9 @@ document.querySelectorAll('.tab').forEach((btn) => {
     if (btn.dataset.tab === 'coursesTab') loadCourses();
     if (btn.dataset.tab === 'attendanceTab') loadAttendanceSummary();
     if (btn.dataset.tab === 'marksTab') initMarksTab();
+    if (btn.dataset.tab === 'timetableTab') loadTimetable();
+    if (btn.dataset.tab === 'libraryTab') loadLibrary();
+    if (btn.dataset.tab === 'feesTab') loadFees();
     if (btn.dataset.tab === 'analyticsTab') loadAnalytics();
     if (btn.dataset.tab === 'notificationsTab') loadNotifications();
     if (btn.dataset.tab === 'activityTab') loadActivityLogs();
@@ -754,6 +757,151 @@ document.getElementById('notifForm').addEventListener('submit', async (e) => {
     loadNotifications();
   }
 });
+
+// ======================================================
+// Timetable Management Tab
+// ======================================================
+async function loadTimetable() {
+  const day = document.getElementById('timetableDayFilter').value;
+  const res = await fetch(`/api/timetable?day=${encodeURIComponent(day)}`);
+  const json = await res.json();
+  document.getElementById('timetableRows').innerHTML = (json.data || [])
+    .map(
+      (e) => `
+      <tr>
+        <td><strong>${escapeHTML(e.day)}</strong></td>
+        <td>${escapeHTML(e.startTime)}–${escapeHTML(e.endTime)}</td>
+        <td><code>${escapeHTML(e.courseCode)}</code></td>
+        <td>${escapeHTML(e.subjectName)}</td>
+        <td>${escapeHTML(e.faculty)}</td>
+        <td>${escapeHTML(e.room)}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="deleteTimetable('${escapeHTML(e._id)}')">Remove</button></td>
+      </tr>`
+    )
+    .join('');
+}
+
+window.deleteTimetable = async function (id) {
+  const res = await fetch(`/api/timetable/${id}`, { method: 'DELETE' });
+  if (res.ok) {
+    showToast('Schedule entry removed.');
+    loadTimetable();
+  }
+};
+
+document.getElementById('timetableDayFilter').addEventListener('change', loadTimetable);
+document.getElementById('timetableForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    day: document.getElementById('ttDay').value,
+    startTime: document.getElementById('ttStart').value,
+    endTime: document.getElementById('ttEnd').value,
+    courseCode: document.getElementById('ttCode').value,
+    subjectName: document.getElementById('ttSubject').value,
+    faculty: document.getElementById('ttFaculty').value,
+    room: document.getElementById('ttRoom').value,
+  };
+  const res = await fetch('/api/timetable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    e.target.reset();
+    document.getElementById('ttStart').value = '09:00';
+    document.getElementById('ttEnd').value = '10:00';
+    showToast('Class scheduled!');
+    loadTimetable();
+  } else {
+    showToast(json.message || 'Conflict detected!');
+  }
+});
+
+// ======================================================
+// Library Management Tab
+// ======================================================
+async function loadLibrary() {
+  const [booksRes, loansRes] = await Promise.all([
+    fetch('/api/library/books'),
+    fetch('/api/library/loans'),
+  ]);
+  const booksJson = await booksRes.json();
+  const loansJson = await loansRes.json();
+
+  document.getElementById('libBookRows').innerHTML = (booksJson.data || [])
+    .map(
+      (b) => `
+      <tr>
+        <td><strong>${escapeHTML(b.title)}</strong></td>
+        <td>${escapeHTML(b.author)}</td>
+        <td>${escapeHTML(b.category)}</td>
+        <td><span class="cgpa-tag">${b.availableCopies} / ${b.totalCopies}</span></td>
+      </tr>`
+    )
+    .join('');
+
+  document.getElementById('libLoanList').innerHTML = (loansJson.data || [])
+    .map(
+      (l) => `
+      <li>
+        <span><strong>${escapeHTML(l.bookTitle)}</strong> → ${escapeHTML(l.studentName)} <span class="muted">(Due ${escapeHTML(l.dueDate)})</span></span>
+        ${l.returnedAt ? `<span class="time">Returned${l.fineAmount ? ` (₹${l.fineAmount})` : ''}</span>` : `<button class="btn btn-secondary btn-sm" onclick="returnLibraryBook('${escapeHTML(l._id)}')">Return</button>`}
+      </li>`
+    )
+    .join('');
+}
+
+window.returnLibraryBook = async function (loanId) {
+  const res = await fetch(`/api/library/return/${loanId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (res.ok) {
+    showToast('Book returned!');
+    loadLibrary();
+  }
+};
+
+// ======================================================
+// Fee Management Tab
+// ======================================================
+async function loadFees() {
+  const res = await fetch('/api/fees');
+  const json = await res.json();
+  const s = json.summary || {};
+  document.getElementById('feeStatsGrid').innerHTML = `
+    <div class="card stat"><span class="label">Total Billed</span><strong>₹${Number(s.totalBilled || 0).toLocaleString()}</strong></div>
+    <div class="card stat"><span class="label">Collected</span><strong style="color:var(--success)">₹${Number(s.totalCollected || 0).toLocaleString()}</strong></div>
+    <div class="card stat"><span class="label">Pending Dues</span><strong class="danger-text">₹${Number(s.totalPending || 0).toLocaleString()}</strong></div>
+  `;
+  document.getElementById('feeRows').innerHTML = (json.data || [])
+    .map((f) => {
+      const total = Number(f.tuitionFee || 0) + Number(f.hostelFee || 0) + Number(f.examFee || 0);
+      const due = Math.max(0, total - Number(f.amountPaid || 0));
+      return `
+      <tr>
+        <td><code>${escapeHTML(f.studentId)}</code></td>
+        <td>Sem ${f.semester}</td>
+        <td>₹${total.toLocaleString()}</td>
+        <td>₹${Number(f.amountPaid || 0).toLocaleString()}</td>
+        <td>${escapeHTML(f.dueDate)}</td>
+        <td><span class="${f.status === 'PAID' ? 'pass-badge' : 'fail-badge'}">${escapeHTML(f.status)}</span></td>
+        <td>${due > 0 ? `<button class="btn btn-secondary btn-sm" onclick="recordFeePayment('${escapeHTML(f._id)}', ${due})">Record ₹${due}</button>` : '<span class="muted">Cleared</span>'}</td>
+      </tr>`;
+    })
+    .join('');
+}
+
+window.recordFeePayment = async function (feeId, amount) {
+  const res = await fetch(`/api/fees/${feeId}/pay`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount, method: 'Bank Transfer', note: 'Recorded by admin' }),
+  });
+  const json = await res.json();
+  if (res.ok) {
+    showToast(`Receipt ${json.receipt.receiptNo} recorded!`);
+    loadFees();
+  }
+};
 
 // ======================================================
 // Wiring & Initial Load
