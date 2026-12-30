@@ -1,0 +1,13 @@
+@baseUrl = http://localhost:3000
+
+### Plain text greeting (200)
+GET {{baseUrl}}/
+
+### HTML About page with custom headers (200)
+GET {{baseUrl}}/about
+
+### Server metadata JSON (200)
+GET {{baseUrl}}/info
+
+### Unknown route (404)
+GET {{baseUrl}}/does-not-exist
